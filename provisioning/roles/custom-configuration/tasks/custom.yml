@@ -1,5 +1,42 @@
----
-# Add future application and VM configuration tasks here.
-- name: Custom configuration entry point
-  ansible.builtin.debug:
-    msg: "MCTE custom configuration role initialized."
+- name: Read UFW status
+  ansible.builtin.command: ufw status
+  register: ufw_status
+  changed_when: false
+
+- name: Allow OpenSSH through UFW
+  ansible.builtin.command: ufw allow OpenSSH
+  register: ufw_ssh
+  changed_when: "'Skipping' not in ufw_ssh.stdout"
+
+- name: Log blocked UFW packets
+  ansible.builtin.command: ufw logging low
+  register: ufw_logging
+  changed_when: "'already' not in (ufw_logging.stdout | lower)"
+
+- name: Enable UFW
+  ansible.builtin.command: ufw --force enable
+  when: "'Status: active' not in ufw_status.stdout"
+  changed_when: true
+
+- name: Ensure the UFW log exists
+  ansible.builtin.file:
+    path: /var/log/ufw.log
+    state: touch
+    owner: syslog
+    group: adm
+    mode: "0640"
+    access_time: preserve
+    modification_time: preserve
+
+- name: Collect UFW firewall log
+  ansible.builtin.blockinfile:
+    path: /var/ossec/etc/ossec.conf
+    marker: "<!-- {mark} MCTE UFW LOG -->"
+    insertbefore: '^</ossec_config>'
+    backup: true
+    block: |
+      <localfile>
+        <log_format>syslog</log_format>
+        <location>/var/log/ufw.log</location>
+      </localfile>
+  notify: Restart Wazuh for firewall logs
