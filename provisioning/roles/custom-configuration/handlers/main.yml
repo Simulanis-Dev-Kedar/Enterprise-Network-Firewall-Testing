@@ -1,0 +1,4 @@
+- name: Restart Wazuh for firewall logs
+  ansible.builtin.systemd:
+    name: wazuh-agent
+    state: restarted
